@@ -231,14 +231,42 @@ class TestCategoriasWeb:
         assert response.status_code == 200
         assert "no hay categor" in response.text.lower()
 
+    def test_listado_categorias_con_datos(self, client, connection):
+        CategoriaRepository(connection).crear("Sopas")
+        CategoriaRepository(connection).crear("Postres")
+
+        response = client.get("/categorias")
+
+        assert response.status_code == 200
+        assert "Sopas" in response.text
+        assert "Postres" in response.text
+        # el repositorio ordena alfabéticamente: Postres debe aparecer antes que Sopas
+        assert response.text.index("Postres") < response.text.index("Sopas")
+
+    def test_formulario_nueva_carga_ok(self, client):
+        response = client.get("/categorias/nueva")
+
+        assert response.status_code == 200
+        assert "Nueva categoría" in response.text
+        assert 'name="nombre"' in response.text
+
     def test_crear_categoria(self, client, connection):
         response = client.post(
-            "/categorias/nueva", data={"nombre": "Postres"}, follow_redirects=True
+            "/categorias/nueva", data={"nombre": "Postres"}, follow_redirects=False
+        )
+
+        assert response.status_code == 303
+        assert response.headers["location"].startswith("/categorias?msg=")
+        assert CategoriaRepository(connection).existe_nombre("Postres")
+
+    def test_crear_categoria_quita_espacios_al_guardar(self, client, connection):
+        response = client.post(
+            "/categorias/nueva", data={"nombre": "  Postres  "}, follow_redirects=True
         )
 
         assert response.status_code == 200
-        assert "Postres" in response.text
-        assert CategoriaRepository(connection).existe_nombre("Postres")
+        categorias = CategoriaRepository(connection).listar()
+        assert [c.nombre for c in categorias] == ["Postres"]
 
     def test_crear_categoria_duplicada_muestra_error(self, client, connection):
         CategoriaRepository(connection).crear("Postres")
@@ -250,3 +278,20 @@ class TestCategoriasWeb:
         assert response.status_code == 200
         assert "Ya existe" in response.text
         assert len(CategoriaRepository(connection).listar()) == 1
+
+    def test_crear_categoria_nombre_vacio_no_se_guarda(self, client, connection):
+        response = client.post(
+            "/categorias/nueva", data={"nombre": "   "}, follow_redirects=True
+        )
+
+        assert response.status_code == 200
+        assert "no puede estar vacío" in response.text
+        assert CategoriaRepository(connection).listar() == []
+
+    def test_categoria_creada_aparece_en_filtro_de_recetas(self, client, connection):
+        CategoriaRepository(connection).crear("Postres")
+
+        response = client.get("/recetas")
+
+        assert response.status_code == 200
+        assert "Postres" in response.text

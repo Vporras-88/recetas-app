@@ -33,6 +33,13 @@ def form_nueva(request: Request):
 
 @router.post("/nueva")
 def crear(nombre: str = Form(...), connection=Depends(get_db)):
+    nombre = nombre.strip()
+    if not nombre:
+        return RedirectResponse(
+            f"/categorias?error={quote('El nombre de la categoría no puede estar vacío.')}",
+            status_code=303,
+        )
+
     repo = CategoriaRepository(connection)
     if repo.existe_nombre(nombre):
         return RedirectResponse(
