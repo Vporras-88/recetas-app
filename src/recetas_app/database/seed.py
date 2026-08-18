@@ -51,6 +51,7 @@ def seed_if_empty(connection: sqlite3.Connection) -> None:
             tiempo_preparacion_min=50,
             porciones=8,
             dificultad="fácil",
+            tipo_comida="desayuno",
             favorita=True,
             ingredientes=[
                 IngredienteReceta(ingrediente=ing("harina"), cantidad=250, unidad="g"),
@@ -74,6 +75,7 @@ def seed_if_empty(connection: sqlite3.Connection) -> None:
             tiempo_preparacion_min=40,
             porciones=4,
             dificultad="media",
+            tipo_comida="cena",
             ingredientes=[
                 IngredienteReceta(ingrediente=ing("cebolla"), cantidad=4, unidad="unidad"),
                 IngredienteReceta(ingrediente=ing("caldo de verduras"), cantidad=1, unidad="litro"),
@@ -94,6 +96,7 @@ def seed_if_empty(connection: sqlite3.Connection) -> None:
             tiempo_preparacion_min=20,
             porciones=2,
             dificultad="fácil",
+            tipo_comida="almuerzo",
             ingredientes=[
                 IngredienteReceta(ingrediente=ing("lechuga romana"), cantidad=1, unidad="unidad"),
                 IngredienteReceta(ingrediente=ing("pechuga de pollo"), cantidad=1, unidad="unidad"),
@@ -117,6 +120,7 @@ def seed_if_empty(connection: sqlite3.Connection) -> None:
             tiempo_preparacion_min=25,
             porciones=4,
             dificultad="fácil",
+            tipo_comida="almuerzo",
             favorita=True,
             ingredientes=[
                 IngredienteReceta(ingrediente=ing("pasta"), cantidad=400, unidad="g"),
@@ -144,6 +148,7 @@ def seed_if_empty(connection: sqlite3.Connection) -> None:
             tiempo_preparacion_min=15,
             porciones=4,
             dificultad="fácil",
+            tipo_comida="cena",
             ingredientes=[
                 IngredienteReceta(ingrediente=ing("aguacate"), cantidad=3, unidad="unidad"),
                 IngredienteReceta(ingrediente=ing("lima"), cantidad=1, unidad="unidad"),
@@ -195,6 +200,7 @@ def seed_if_empty(connection: sqlite3.Connection) -> None:
             tiempo_preparacion_min=35,
             porciones=4,
             dificultad="media",
+            tipo_comida="cena",
             ingredientes=[
                 IngredienteReceta(ingrediente=ing("garbanzos cocidos"), cantidad=400, unidad="g"),
                 IngredienteReceta(ingrediente=ing("leche de coco"), cantidad=400, unidad="ml"),
@@ -219,6 +225,7 @@ def seed_if_empty(connection: sqlite3.Connection) -> None:
             tiempo_preparacion_min=15,
             porciones=4,
             dificultad="fácil",
+            tipo_comida="almuerzo",
             ingredientes=[
                 IngredienteReceta(ingrediente=ing("tomate"), cantidad=1, unidad="kg"),
                 IngredienteReceta(ingrediente=ing("pimiento verde"), cantidad=1, unidad="unidad"),

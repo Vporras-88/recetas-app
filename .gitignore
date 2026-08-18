@@ -8,6 +8,10 @@ __pycache__/
 # Base de datos local (cada quien genera la suya al arrancar la app)
 recetas.db
 
+# Fotos de recetas subidas por cada quien (no se versionan)
+src/recetas_app/web/static/uploads/*
+!src/recetas_app/web/static/uploads/.gitkeep
+
 # Editores / SO
 .vscode/
 .idea/

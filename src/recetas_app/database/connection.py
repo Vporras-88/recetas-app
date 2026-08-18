@@ -51,3 +51,20 @@ def _apply_schema(connection: sqlite3.Connection) -> None:
     )
     connection.executescript(schema_sql)
     connection.commit()
+    _migrar_columnas_nuevas(connection)
+
+
+def _migrar_columnas_nuevas(connection: sqlite3.Connection) -> None:
+    """Añade columnas nuevas a bases de datos creadas con un esquema anterior.
+
+    `CREATE TABLE IF NOT EXISTS` no modifica tablas ya existentes, así que
+    una base de datos antigua (p. ej. un `recetas.db` generado antes de
+    añadir la foto) necesita este ALTER TABLE para ponerse al día.
+    """
+    columnas = {fila["name"] for fila in connection.execute("PRAGMA table_info(receta)")}
+    if "foto" not in columnas:
+        connection.execute("ALTER TABLE receta ADD COLUMN foto TEXT")
+        connection.commit()
+    if "tipo_comida" not in columnas:
+        connection.execute("ALTER TABLE receta ADD COLUMN tipo_comida TEXT")
+        connection.commit()

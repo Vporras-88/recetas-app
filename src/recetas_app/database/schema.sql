@@ -16,7 +16,9 @@ CREATE TABLE IF NOT EXISTS receta (
     tiempo_preparacion_min  INTEGER,
     porciones               INTEGER,
     dificultad              TEXT CHECK (dificultad IN ('fácil', 'media', 'difícil')),
+    tipo_comida             TEXT CHECK (tipo_comida IN ('desayuno', 'almuerzo', 'cena')),
     favorita                INTEGER NOT NULL DEFAULT 0 CHECK (favorita IN (0, 1)),
+    foto                    TEXT,
     fecha_creacion          TEXT NOT NULL,
     FOREIGN KEY (categoria_id) REFERENCES categoria (id) ON DELETE SET NULL
 );

@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from recetas_app.models.ingrediente import IngredienteReceta, RecetaIngredienteRepository
 
 DIFICULTADES_VALIDAS = ("fácil", "media", "difícil")
+TIPOS_COMIDA_VALIDOS = ("desayuno", "almuerzo", "cena")
 
 
 @dataclass
@@ -31,7 +32,9 @@ class Receta:
     tiempo_preparacion_min: int | None = None
     porciones: int | None = None
     dificultad: str | None = None
+    tipo_comida: str | None = None
     favorita: bool = False
+    foto: str | None = None
     id: int | None = None
     fecha_creacion: str | None = None
     pasos: list[Paso] = field(default_factory=list)
@@ -47,7 +50,9 @@ class Receta:
             tiempo_preparacion_min=row["tiempo_preparacion_min"],
             porciones=row["porciones"],
             dificultad=row["dificultad"],
+            tipo_comida=row["tipo_comida"],
             favorita=bool(row["favorita"]),
+            foto=row["foto"],
             fecha_creacion=row["fecha_creacion"],
         )
 
@@ -65,8 +70,8 @@ class RecetaRepository:
             """
             INSERT INTO receta
                 (nombre, descripcion, categoria_id, tiempo_preparacion_min,
-                 porciones, dificultad, favorita, fecha_creacion)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                 porciones, dificultad, tipo_comida, favorita, foto, fecha_creacion)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 receta.nombre,
@@ -75,7 +80,9 @@ class RecetaRepository:
                 receta.tiempo_preparacion_min,
                 receta.porciones,
                 receta.dificultad,
+                receta.tipo_comida,
                 int(receta.favorita),
+                receta.foto,
                 fecha_creacion,
             ),
         )
@@ -96,7 +103,7 @@ class RecetaRepository:
             UPDATE receta
             SET nombre = ?, descripcion = ?, categoria_id = ?,
                 tiempo_preparacion_min = ?, porciones = ?, dificultad = ?,
-                favorita = ?
+                tipo_comida = ?, favorita = ?, foto = ?
             WHERE id = ?
             """,
             (
@@ -106,7 +113,9 @@ class RecetaRepository:
                 receta.tiempo_preparacion_min,
                 receta.porciones,
                 receta.dificultad,
+                receta.tipo_comida,
                 int(receta.favorita),
+                receta.foto,
                 receta.id,
             ),
         )
@@ -135,7 +144,10 @@ class RecetaRepository:
     # -- Lectura ---------------------------------------------------------
 
     def listar(
-        self, categoria_id: int | None = None, dificultad: str | None = None
+        self,
+        categoria_id: int | None = None,
+        dificultad: str | None = None,
+        tipo_comida: str | None = None,
     ) -> list[Receta]:
         query = "SELECT * FROM receta"
         condiciones = []
@@ -146,6 +158,9 @@ class RecetaRepository:
         if dificultad is not None:
             condiciones.append("dificultad = ?")
             params.append(dificultad)
+        if tipo_comida is not None:
+            condiciones.append("tipo_comida = ?")
+            params.append(tipo_comida)
         if condiciones:
             query += " WHERE " + " AND ".join(condiciones)
         query += " ORDER BY nombre"

@@ -7,7 +7,15 @@ formulario simple y funcional sin depender de un framework de frontend.
 
 from __future__ import annotations
 
+import uuid
+from pathlib import Path
+
+from fastapi import UploadFile
+
 from recetas_app.models import IngredienteReceta, Paso
+
+UPLOADS_DIR = Path(__file__).resolve().parent / "static" / "uploads"
+EXTENSIONES_FOTO_PERMITIDAS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 
 
 def parse_ingredientes_texto(texto: str) -> list[tuple[str, float | None, str | None]]:
@@ -57,3 +65,31 @@ def formatear_ingredientes(ingredientes: list[IngredienteReceta]) -> str:
 
 def formatear_pasos(pasos: list[Paso]) -> str:
     return "\n".join(paso.descripcion for paso in pasos)
+
+
+def guardar_foto(archivo: UploadFile | None) -> str | None:
+    """Guarda la foto subida en `static/uploads` con un nombre único.
+
+    Devuelve el nombre de archivo generado, o `None` si no se subió ninguna
+    foto nueva (el campo del formulario venía vacío).
+
+    Se lee de forma síncrona (`archivo.file.read()`, no `await archivo.read()`)
+    para que la ruta pueda seguir siendo una función `def` normal: así se
+    ejecuta en el mismo hilo que la conexión SQLite de `get_db` (ver
+    `database/connection.py`), que no admite usarse desde otro hilo.
+    """
+    if archivo is None or not archivo.filename:
+        return None
+    extension = Path(archivo.filename).suffix.lower()
+    if extension not in EXTENSIONES_FOTO_PERMITIDAS:
+        extension = ".jpg"
+    nombre_archivo = f"{uuid.uuid4().hex}{extension}"
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    contenido = archivo.file.read()
+    (UPLOADS_DIR / nombre_archivo).write_bytes(contenido)
+    return nombre_archivo
+
+
+def eliminar_archivo_foto(nombre_archivo: str) -> None:
+    """Borra del disco una foto guardada previamente (si existe)."""
+    (UPLOADS_DIR / nombre_archivo).unlink(missing_ok=True)

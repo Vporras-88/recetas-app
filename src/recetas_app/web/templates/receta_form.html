@@ -4,7 +4,7 @@
   <p><a href="/recetas">&larr; Volver al listado</a></p>
   <h2>{{ "Editar receta" if receta else "Nueva receta" }}</h2>
 
-  <form method="post" class="card"
+  <form method="post" class="card" enctype="multipart/form-data"
         action="{{ '/recetas/%d/editar' % receta.id if receta else '/recetas/nueva' }}">
     <div class="form-grid">
       <div class="full">
@@ -15,6 +15,16 @@
       <div class="full">
         <label for="descripcion">Descripción</label>
         <textarea id="descripcion" name="descripcion">{{ receta.descripcion if receta else '' }}</textarea>
+      </div>
+      <div class="full">
+        <label for="foto">Foto de la receta</label>
+        {% if receta and receta.foto %}
+          <img class="foto-preview" src="/static/uploads/{{ receta.foto }}" alt="Foto de {{ receta.nombre }}">
+          <label class="hint-check">
+            <input type="checkbox" name="eliminar_foto" value="1"> Quitar la foto actual
+          </label>
+        {% endif %}
+        <input type="file" id="foto" name="foto" accept="image/*">
       </div>
       <div>
         <label for="categoria_id">Categoría</label>
@@ -33,6 +43,15 @@
         <select id="dificultad" name="dificultad">
           {% for d in dificultades %}
             <option value="{{ d }}" {% if receta and receta.dificultad == d %}selected{% endif %}>{{ d }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="tipo_comida">Tipo de comida</label>
+        <select id="tipo_comida" name="tipo_comida">
+          <option value="">Sin especificar</option>
+          {% for t in tipos_comida %}
+            <option value="{{ t }}" {% if receta and receta.tipo_comida == t %}selected{% endif %}>{{ t | capitalize }}</option>
           {% endfor %}
         </select>
       </div>

@@ -6,6 +6,13 @@
     <a class="btn" href="/recetas/nueva">+ Nueva receta</a>
   </div>
 
+  <nav class="menu-tipos">
+    <a href="/recetas" class="{{ 'activo' if not filtros.tipo_comida else '' }}">Todas</a>
+    <a href="/recetas?tipo_comida=desayuno" class="{{ 'activo' if filtros.tipo_comida == 'desayuno' else '' }}">🍳 Desayuno</a>
+    <a href="/recetas?tipo_comida=almuerzo" class="{{ 'activo' if filtros.tipo_comida == 'almuerzo' else '' }}">🥪 Almuerzo</a>
+    <a href="/recetas?tipo_comida=cena" class="{{ 'activo' if filtros.tipo_comida == 'cena' else '' }}">🌙 Cena</a>
+  </nav>
+
   <form class="busqueda" method="get" action="/recetas">
     <div>
       <label for="q">Buscar por nombre</label>
@@ -35,6 +42,15 @@
         {% endfor %}
       </select>
     </div>
+    <div>
+      <label for="tipo_comida">Tipo de comida</label>
+      <select id="tipo_comida" name="tipo_comida">
+        <option value="">Todos</option>
+        {% for t in tipos_comida %}
+          <option value="{{ t }}" {% if filtros.tipo_comida == t %}selected{% endif %}>{{ t | capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
     <button type="submit">Filtrar</button>
     <a class="btn secondary" href="/recetas">Limpiar</a>
   </form>
@@ -45,7 +61,12 @@
 
   {% for receta in recetas %}
     <div class="card receta-item">
-      <div>
+      {% if receta.foto %}
+        <img class="foto-miniatura" src="/static/uploads/{{ receta.foto }}" alt="Foto de {{ receta.nombre }}">
+      {% else %}
+        <div class="foto-miniatura foto-miniatura-vacia" aria-hidden="true">🍽️</div>
+      {% endif %}
+      <div style="flex:1">
         <a class="titulo" href="/recetas/{{ receta.id }}">
           {% if receta.favorita %}<span class="star">⭐</span>{% endif %}
           {{ receta.nombre }}
@@ -54,6 +75,7 @@
           {{ nombres_categoria.get(receta.categoria_id, "sin categoría") }}
           · {{ receta.tiempo_preparacion_min or "-" }} min
           · {{ receta.dificultad or "-" }}
+          {% if receta.tipo_comida %}· {{ receta.tipo_comida | capitalize }}{% endif %}
         </div>
       </div>
       <div class="acciones">

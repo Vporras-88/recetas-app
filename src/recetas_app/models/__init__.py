@@ -5,7 +5,13 @@ from recetas_app.models.ingrediente import (
     IngredienteRepository,
     RecetaIngredienteRepository,
 )
-from recetas_app.models.receta import DIFICULTADES_VALIDAS, Paso, Receta, RecetaRepository
+from recetas_app.models.receta import (
+    DIFICULTADES_VALIDAS,
+    TIPOS_COMIDA_VALIDOS,
+    Paso,
+    Receta,
+    RecetaRepository,
+)
 
 __all__ = [
     "Categoria",
@@ -15,6 +21,7 @@ __all__ = [
     "IngredienteRepository",
     "RecetaIngredienteRepository",
     "DIFICULTADES_VALIDAS",
+    "TIPOS_COMIDA_VALIDOS",
     "Paso",
     "Receta",
     "RecetaRepository",

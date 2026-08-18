@@ -5,12 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from recetas_app.models import (
     DIFICULTADES_VALIDAS,
+    TIPOS_COMIDA_VALIDOS,
     CategoriaRepository,
     IngredienteReceta,
     IngredienteRepository,
@@ -21,8 +22,10 @@ from recetas_app.models import (
 from recetas_app.web.dependencies import get_db
 from recetas_app.web.forms import (
     construir_pasos,
+    eliminar_archivo_foto,
     formatear_ingredientes,
     formatear_pasos,
+    guardar_foto,
     parse_ingredientes_texto,
     parse_pasos_texto,
 )
@@ -44,11 +47,13 @@ def listar(
     ingrediente: str = "",
     categoria_id: str = "",
     dificultad: str = "",
+    tipo_comida: str = "",
     connection=Depends(get_db),
 ):
     recetas_repo = RecetaRepository(connection)
     categoria_id_val = int(categoria_id) if categoria_id else None
     dificultad_val = dificultad or None
+    tipo_comida_val = tipo_comida or None
 
     if q:
         recetas = recetas_repo.buscar_por_nombre(q)
@@ -56,7 +61,9 @@ def listar(
         ids = RecetaIngredienteRepository(connection).buscar_recetas_por_ingrediente(ingrediente)
         recetas = recetas_repo.buscar_por_ids(ids)
     else:
-        recetas = recetas_repo.listar(categoria_id=categoria_id_val, dificultad=dificultad_val)
+        recetas = recetas_repo.listar(
+            categoria_id=categoria_id_val, dificultad=dificultad_val, tipo_comida=tipo_comida_val
+        )
 
     if q or ingrediente:
         # buscar_por_nombre / buscar_por_ids no aplican filtros extra: se hace aquí.
@@ -64,6 +71,8 @@ def listar(
             recetas = [r for r in recetas if r.categoria_id == categoria_id_val]
         if dificultad_val is not None:
             recetas = [r for r in recetas if r.dificultad == dificultad_val]
+        if tipo_comida_val is not None:
+            recetas = [r for r in recetas if r.tipo_comida == tipo_comida_val]
 
     return templates.TemplateResponse(
         request,
@@ -73,11 +82,13 @@ def listar(
             "nombres_categoria": _nombres_categoria(connection),
             "categorias": CategoriaRepository(connection).listar(),
             "dificultades": DIFICULTADES_VALIDAS,
+            "tipos_comida": TIPOS_COMIDA_VALIDOS,
             "filtros": {
                 "q": q,
                 "ingrediente": ingrediente,
                 "categoria_id": categoria_id_val,
                 "dificultad": dificultad_val,
+                "tipo_comida": tipo_comida_val,
             },
         },
     )
@@ -92,6 +103,7 @@ def form_nueva(request: Request, connection=Depends(get_db)):
             "receta": None,
             "categorias": CategoriaRepository(connection).listar(),
             "dificultades": DIFICULTADES_VALIDAS,
+            "tipos_comida": TIPOS_COMIDA_VALIDOS,
             "ingredientes_texto": "",
             "pasos_texto": "",
         },
@@ -106,13 +118,17 @@ def crear(
     tiempo_preparacion_min: str = Form(""),
     porciones: str = Form(""),
     dificultad: str = Form(...),
+    tipo_comida: str = Form(""),
     ingredientes: str = Form(""),
     pasos: str = Form(""),
+    foto: UploadFile | None = File(None),
     connection=Depends(get_db),
 ):
-    error = _validar_datos_receta(nombre, dificultad)
+    error = _validar_datos_receta(nombre, dificultad, tipo_comida)
     if error:
         return RedirectResponse(f"/recetas/nueva?error={quote(error)}", status_code=303)
+
+    foto_nombre = guardar_foto(foto)
 
     receta = _receta_desde_formulario(
         connection,
@@ -122,8 +138,10 @@ def crear(
         tiempo_preparacion_min=tiempo_preparacion_min,
         porciones=porciones,
         dificultad=dificultad,
+        tipo_comida=tipo_comida,
         ingredientes=ingredientes,
         pasos=pasos,
+        foto=foto_nombre,
     )
     creada = RecetaRepository(connection).crear(receta)
     return RedirectResponse(
@@ -155,6 +173,7 @@ def form_editar(request: Request, receta_id: int, connection=Depends(get_db)):
             "receta": receta,
             "categorias": CategoriaRepository(connection).listar(),
             "dificultades": DIFICULTADES_VALIDAS,
+            "tipos_comida": TIPOS_COMIDA_VALIDOS,
             "ingredientes_texto": formatear_ingredientes(receta.ingredientes),
             "pasos_texto": formatear_pasos(receta.pasos),
         },
@@ -170,19 +189,30 @@ def editar(
     tiempo_preparacion_min: str = Form(""),
     porciones: str = Form(""),
     dificultad: str = Form(...),
+    tipo_comida: str = Form(""),
     ingredientes: str = Form(""),
     pasos: str = Form(""),
+    foto: UploadFile | None = File(None),
+    eliminar_foto: str = Form(""),
     connection=Depends(get_db),
 ):
     repo = RecetaRepository(connection)
-    if repo.obtener_por_id(receta_id) is None:
+    receta_existente = repo.obtener_por_id(receta_id)
+    if receta_existente is None:
         raise HTTPException(status_code=404, detail="Receta no encontrada")
 
-    error = _validar_datos_receta(nombre, dificultad)
+    error = _validar_datos_receta(nombre, dificultad, tipo_comida)
     if error:
         return RedirectResponse(
             f"/recetas/{receta_id}/editar?error={quote(error)}", status_code=303
         )
+
+    foto_nombre = guardar_foto(foto)
+    if foto_nombre is None:
+        # No se subió una foto nueva: mantener la actual, salvo que se pidiera quitarla.
+        foto_nombre = None if eliminar_foto else receta_existente.foto
+    if receta_existente.foto and receta_existente.foto != foto_nombre:
+        eliminar_archivo_foto(receta_existente.foto)
 
     receta = _receta_desde_formulario(
         connection,
@@ -192,8 +222,10 @@ def editar(
         tiempo_preparacion_min=tiempo_preparacion_min,
         porciones=porciones,
         dificultad=dificultad,
+        tipo_comida=tipo_comida,
         ingredientes=ingredientes,
         pasos=pasos,
+        foto=foto_nombre,
     )
     receta.id = receta_id
     repo.actualizar(receta)
@@ -209,6 +241,8 @@ def eliminar(receta_id: int, connection=Depends(get_db)):
     receta = repo.obtener_por_id(receta_id)
     if receta is None:
         raise HTTPException(status_code=404, detail="Receta no encontrada")
+    if receta.foto:
+        eliminar_archivo_foto(receta.foto)
     repo.eliminar(receta_id)
     return RedirectResponse(
         f"/recetas?msg={quote(f'Receta {receta.nombre!r} eliminada.')}", status_code=303
@@ -224,7 +258,7 @@ def toggle_favorita(receta_id: int, connection=Depends(get_db)):
     return RedirectResponse(f"/recetas/{receta_id}", status_code=303)
 
 
-def _validar_datos_receta(nombre: str, dificultad: str) -> str | None:
+def _validar_datos_receta(nombre: str, dificultad: str, tipo_comida: str = "") -> str | None:
     """Valida los campos que la BD exige (NOT NULL / CHECK) antes de tocar el modelo.
 
     Devuelve el mensaje de error si algo no es válido, o None si todo está bien.
@@ -234,6 +268,9 @@ def _validar_datos_receta(nombre: str, dificultad: str) -> str | None:
     if dificultad not in DIFICULTADES_VALIDAS:
         opciones = ", ".join(DIFICULTADES_VALIDAS)
         return f"Dificultad no válida: debe ser una de {opciones}."
+    if tipo_comida and tipo_comida not in TIPOS_COMIDA_VALIDOS:
+        opciones = ", ".join(TIPOS_COMIDA_VALIDOS)
+        return f"Tipo de comida no válido: debe ser una de {opciones}."
     return None
 
 
@@ -248,6 +285,8 @@ def _receta_desde_formulario(
     dificultad: str,
     ingredientes: str,
     pasos: str,
+    tipo_comida: str = "",
+    foto: str | None = None,
 ) -> Receta:
     ingredientes_repo = IngredienteRepository(connection)
     ingredientes_resueltos = []
@@ -264,6 +303,8 @@ def _receta_desde_formulario(
         tiempo_preparacion_min=int(tiempo_preparacion_min) if tiempo_preparacion_min else None,
         porciones=int(porciones) if porciones else None,
         dificultad=dificultad,
+        tipo_comida=tipo_comida or None,
         ingredientes=ingredientes_resueltos,
         pasos=construir_pasos(parse_pasos_texto(pasos)),
+        foto=foto,
     )
