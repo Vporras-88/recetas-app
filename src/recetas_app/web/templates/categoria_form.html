@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Nueva categoría{% endblock %}
+{% block content %}
+  <p><a href="/categorias">&larr; Volver al listado</a></p>
+  <h2>Nueva categoría</h2>
+  <form method="post" action="/categorias/nueva" class="card">
+    <label for="nombre">Nombre *</label>
+    <input type="text" id="nombre" name="nombre" required>
+    <div class="acciones">
+      <button type="submit">Guardar</button>
+      <a class="btn secondary" href="/categorias">Cancelar</a>
+    </div>
+  </form>
+{% endblock %}
