@@ -1,33 +1,13 @@
-"""Tests de controladores: se simula la entrada del usuario con monkeypatch,
-sustituyendo las funciones de la vista que llaman a input().
+"""Tests del controlador de recetas en la CLI (ver test_categoria_controller.py
+para los tests del controlador de categorías).
+
+Se simula la entrada del usuario con monkeypatch, sustituyendo las
+funciones de la vista que llaman a input().
 """
 
-from recetas_app.controllers.categoria_controller import CategoriaController
 from recetas_app.controllers.receta_controller import RecetaController
 from recetas_app.models import Receta
-from recetas_app.views import categoria_view, receta_view
-
-
-def test_categoria_controller_crear(connection, monkeypatch, capsys):
-    controller = CategoriaController(connection)
-    monkeypatch.setattr(categoria_view, "pedir_nombre_categoria", lambda: "Postres")
-
-    controller.crear()
-
-    categorias = controller._repo.listar()
-    assert [c.nombre for c in categorias] == ["Postres"]
-    assert "creada con id" in capsys.readouterr().out
-
-
-def test_categoria_controller_crear_nombre_duplicado(connection, monkeypatch, capsys):
-    controller = CategoriaController(connection)
-    controller._repo.crear("Postres")
-    monkeypatch.setattr(categoria_view, "pedir_nombre_categoria", lambda: "Postres")
-
-    controller.crear()
-
-    assert len(controller._repo.listar()) == 1
-    assert "Ya existe" in capsys.readouterr().out
+from recetas_app.views import receta_view
 
 
 def test_receta_controller_crear_receta_completa(connection, monkeypatch):
