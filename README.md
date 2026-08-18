@@ -1,7 +1,3 @@
-
-
-
-
 # recetas-app
 
 Aplicación de recetas de cocina en Python, con interfaz de línea de comandos (CLI),
