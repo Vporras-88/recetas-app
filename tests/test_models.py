@@ -38,6 +38,115 @@ class TestIngredienteRepository:
         assert primero.id == segundo.id
         assert len(repo.listar()) == 1
 
+    def test_obtener_o_crear_normaliza_espacios_y_mayusculas(self, connection):
+        repo = IngredienteRepository(connection)
+
+        ingrediente = repo.obtener_o_crear("  Harina de Trigo  ")
+
+        assert ingrediente.nombre == "harina de trigo"
+
+    def test_obtener_o_crear_nombres_distintos_no_se_mezclan(self, connection):
+        repo = IngredienteRepository(connection)
+
+        harina = repo.obtener_o_crear("harina")
+        azucar = repo.obtener_o_crear("azúcar")
+
+        assert harina.id != azucar.id
+        assert len(repo.listar()) == 2
+
+    def test_listar_vacio(self, connection):
+        repo = IngredienteRepository(connection)
+
+        assert repo.listar() == []
+
+    def test_listar_ordena_alfabeticamente(self, connection):
+        repo = IngredienteRepository(connection)
+        repo.obtener_o_crear("zanahoria")
+        repo.obtener_o_crear("ajo")
+        repo.obtener_o_crear("melón")
+
+        nombres = [i.nombre for i in repo.listar()]
+
+        assert nombres == ["ajo", "melón", "zanahoria"]
+
+
+class TestRecetaIngredienteRepository:
+    def _crear_receta_con_ingredientes(self, connection, nombre="Bizcocho") -> Receta:
+        ingredientes_repo = IngredienteRepository(connection)
+        harina = ingredientes_repo.obtener_o_crear("harina")
+        azucar = ingredientes_repo.obtener_o_crear("azúcar")
+        return RecetaRepository(connection).crear(
+            Receta(
+                nombre=nombre,
+                ingredientes=[
+                    IngredienteReceta(ingrediente=harina, cantidad=300, unidad="g"),
+                    IngredienteReceta(ingrediente=azucar, cantidad=200, unidad="g"),
+                ],
+            )
+        )
+
+    def test_listar_por_receta_vacio_si_no_tiene_ingredientes(self, connection):
+        receta = RecetaRepository(connection).crear(Receta(nombre="Agua con sal"))
+        ri_repo = RecetaIngredienteRepository(connection)
+
+        assert ri_repo.listar_por_receta(receta.id) == []
+
+    def test_listar_por_receta_ordena_por_nombre_de_ingrediente(self, connection):
+        receta = self._crear_receta_con_ingredientes(connection)
+        ri_repo = RecetaIngredienteRepository(connection)
+
+        resultado = ri_repo.listar_por_receta(receta.id)
+
+        assert [i.ingrediente.nombre for i in resultado] == ["azúcar", "harina"]
+
+    def test_reemplazar_ingredientes_sustituye_los_anteriores(self, connection):
+        receta = self._crear_receta_con_ingredientes(connection)
+        ri_repo = RecetaIngredienteRepository(connection)
+        ingredientes_repo = IngredienteRepository(connection)
+        sal = ingredientes_repo.obtener_o_crear("sal")
+
+        ri_repo.reemplazar_ingredientes(
+            receta.id, [IngredienteReceta(ingrediente=sal, cantidad=1, unidad="cucharadita")]
+        )
+
+        resultado = ri_repo.listar_por_receta(receta.id)
+        assert [i.ingrediente.nombre for i in resultado] == ["sal"]
+
+    def test_reemplazar_ingredientes_con_lista_vacia_los_deja_sin_ninguno(self, connection):
+        receta = self._crear_receta_con_ingredientes(connection)
+        ri_repo = RecetaIngredienteRepository(connection)
+
+        ri_repo.reemplazar_ingredientes(receta.id, [])
+
+        assert ri_repo.listar_por_receta(receta.id) == []
+
+    def test_buscar_recetas_por_ingrediente_es_insensible_a_mayusculas(self, connection):
+        receta = self._crear_receta_con_ingredientes(connection)
+        ri_repo = RecetaIngredienteRepository(connection)
+
+        assert ri_repo.buscar_recetas_por_ingrediente("HARINA") == [receta.id]
+
+    def test_buscar_recetas_por_ingrediente_coincidencia_parcial(self, connection):
+        receta = self._crear_receta_con_ingredientes(connection)
+        ri_repo = RecetaIngredienteRepository(connection)
+
+        assert ri_repo.buscar_recetas_por_ingrediente("ari") == [receta.id]
+
+    def test_buscar_recetas_por_ingrediente_sin_coincidencias(self, connection):
+        self._crear_receta_con_ingredientes(connection)
+        ri_repo = RecetaIngredienteRepository(connection)
+
+        assert ri_repo.buscar_recetas_por_ingrediente("chocolate") == []
+
+    def test_buscar_recetas_por_ingrediente_devuelve_varias_recetas(self, connection):
+        receta1 = self._crear_receta_con_ingredientes(connection, nombre="Bizcocho")
+        receta2 = self._crear_receta_con_ingredientes(connection, nombre="Magdalenas")
+        ri_repo = RecetaIngredienteRepository(connection)
+
+        ids = ri_repo.buscar_recetas_por_ingrediente("harina")
+
+        assert set(ids) == {receta1.id, receta2.id}
+
 
 class TestRecetaRepository:
     def _crear_receta_ejemplo(self, connection) -> Receta:
