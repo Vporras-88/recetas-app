@@ -110,6 +110,10 @@ def crear(
     pasos: str = Form(""),
     connection=Depends(get_db),
 ):
+    error = _validar_datos_receta(nombre, dificultad)
+    if error:
+        return RedirectResponse(f"/recetas/nueva?error={quote(error)}", status_code=303)
+
     receta = _receta_desde_formulario(
         connection,
         nombre=nombre,
@@ -174,6 +178,12 @@ def editar(
     if repo.obtener_por_id(receta_id) is None:
         raise HTTPException(status_code=404, detail="Receta no encontrada")
 
+    error = _validar_datos_receta(nombre, dificultad)
+    if error:
+        return RedirectResponse(
+            f"/recetas/{receta_id}/editar?error={quote(error)}", status_code=303
+        )
+
     receta = _receta_desde_formulario(
         connection,
         nombre=nombre,
@@ -214,6 +224,19 @@ def toggle_favorita(receta_id: int, connection=Depends(get_db)):
     return RedirectResponse(f"/recetas/{receta_id}", status_code=303)
 
 
+def _validar_datos_receta(nombre: str, dificultad: str) -> str | None:
+    """Valida los campos que la BD exige (NOT NULL / CHECK) antes de tocar el modelo.
+
+    Devuelve el mensaje de error si algo no es válido, o None si todo está bien.
+    """
+    if not nombre.strip():
+        return "El nombre de la receta no puede estar vacío."
+    if dificultad not in DIFICULTADES_VALIDAS:
+        opciones = ", ".join(DIFICULTADES_VALIDAS)
+        return f"Dificultad no válida: debe ser una de {opciones}."
+    return None
+
+
 def _receta_desde_formulario(
     connection,
     *,
@@ -235,7 +258,7 @@ def _receta_desde_formulario(
         )
 
     return Receta(
-        nombre=nombre,
+        nombre=nombre.strip(),
         descripcion=descripcion or None,
         categoria_id=int(categoria_id) if categoria_id else None,
         tiempo_preparacion_min=int(tiempo_preparacion_min) if tiempo_preparacion_min else None,

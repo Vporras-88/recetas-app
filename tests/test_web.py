@@ -91,6 +91,19 @@ class TestListadoRecetas:
         assert "Pan casero" in response.text
         assert "Ensalada verde" not in response.text
 
+    def test_combina_busqueda_por_nombre_con_filtro_de_categoria(self, client, connection):
+        postres = CategoriaRepository(connection).crear("Postres")
+        sopas = CategoriaRepository(connection).crear("Sopas")
+        _crear_receta(connection, nombre="Bizcocho de limón", categoria_id=postres.id)
+        _crear_receta(connection, nombre="Bizcocho de sopa", categoria_id=sopas.id)
+
+        response = client.get(
+            "/recetas", params={"q": "bizcocho", "categoria_id": str(postres.id)}
+        )
+
+        assert "Bizcocho de limón" in response.text
+        assert "Bizcocho de sopa" not in response.text
+
 
 class TestDetalleReceta:
     def test_detalle_muestra_ingredientes_y_pasos(self, client, connection):
@@ -151,8 +164,203 @@ class TestCrearReceta:
         assert len(receta.ingredientes) == 3
         assert len(receta.pasos) == 3
 
+    def test_crear_receta_redirige_al_detalle_con_303(self, client):
+        response = client.post(
+            "/recetas/nueva",
+            data={
+                "nombre": "Sopa",
+                "descripcion": "",
+                "categoria_id": "",
+                "tiempo_preparacion_min": "",
+                "porciones": "",
+                "dificultad": "fácil",
+                "ingredientes": "",
+                "pasos": "",
+            },
+            follow_redirects=False,
+        )
+
+        assert response.status_code == 303
+        assert response.headers["location"].startswith("/recetas/1?msg=")
+
+    def test_crear_receta_nombre_vacio_no_se_guarda(self, client, connection):
+        response = client.post(
+            "/recetas/nueva",
+            data={
+                "nombre": "   ",
+                "descripcion": "",
+                "categoria_id": "",
+                "tiempo_preparacion_min": "",
+                "porciones": "",
+                "dificultad": "fácil",
+                "ingredientes": "",
+                "pasos": "",
+            },
+            follow_redirects=True,
+        )
+
+        assert response.status_code == 200
+        assert "no puede estar vacío" in response.text
+        assert RecetaRepository(connection).listar() == []
+
+    def test_crear_receta_dificultad_invalida_no_se_guarda(self, client, connection):
+        response = client.post(
+            "/recetas/nueva",
+            data={
+                "nombre": "Receta rara",
+                "descripcion": "",
+                "categoria_id": "",
+                "tiempo_preparacion_min": "",
+                "porciones": "",
+                "dificultad": "extrema",
+                "ingredientes": "",
+                "pasos": "",
+            },
+            follow_redirects=True,
+        )
+
+        assert response.status_code == 200
+        assert "no válida" in response.text.lower()
+        assert RecetaRepository(connection).listar() == []
+
+    def test_ingrediente_repetido_no_se_duplica_en_el_catalogo(self, client, connection):
+        for _ in range(2):
+            client.post(
+                "/recetas/nueva",
+                data={
+                    "nombre": "Receta",
+                    "descripcion": "",
+                    "categoria_id": "",
+                    "tiempo_preparacion_min": "",
+                    "porciones": "",
+                    "dificultad": "fácil",
+                    "ingredientes": "harina; 100; g",
+                    "pasos": "",
+                },
+            )
+
+        assert len(IngredienteRepository(connection).listar()) == 1
+
 
 class TestEditarReceta:
+    def test_formulario_editar_precarga_datos_existentes(self, client, connection):
+        ingredientes_repo = IngredienteRepository(connection)
+        harina = ingredientes_repo.obtener_o_crear("harina")
+        receta = RecetaRepository(connection).crear(
+            Receta(
+                nombre="Bizcocho",
+                dificultad="media",
+                ingredientes=[
+                    IngredienteReceta(ingrediente=harina, cantidad=200, unidad="g")
+                ],
+                pasos=[Paso(numero_orden=1, descripcion="Mezclar todo")],
+            )
+        )
+
+        response = client.get(f"/recetas/{receta.id}/editar")
+
+        assert response.status_code == 200
+        assert 'value="Bizcocho"' in response.text
+        assert "harina; 200; g" in response.text
+        assert "Mezclar todo" in response.text
+
+    def test_editar_reemplaza_ingredientes_y_pasos_anteriores(self, client, connection):
+        ingredientes_repo = IngredienteRepository(connection)
+        harina = ingredientes_repo.obtener_o_crear("harina")
+        receta = RecetaRepository(connection).crear(
+            Receta(
+                nombre="Bizcocho",
+                dificultad="media",
+                ingredientes=[
+                    IngredienteReceta(ingrediente=harina, cantidad=200, unidad="g")
+                ],
+                pasos=[Paso(numero_orden=1, descripcion="Paso viejo")],
+            )
+        )
+
+        client.post(
+            f"/recetas/{receta.id}/editar",
+            data={
+                "nombre": "Bizcocho",
+                "descripcion": "",
+                "categoria_id": "",
+                "tiempo_preparacion_min": "",
+                "porciones": "",
+                "dificultad": "media",
+                "ingredientes": "azúcar; 100; g",
+                "pasos": "Paso nuevo",
+            },
+        )
+
+        actualizada = RecetaRepository(connection).obtener_por_id(receta.id)
+        assert [i.ingrediente.nombre for i in actualizada.ingredientes] == ["azúcar"]
+        assert [p.descripcion for p in actualizada.pasos] == ["Paso nuevo"]
+
+    def test_editar_redirige_al_detalle_con_303(self, client, connection):
+        receta = _crear_receta(connection, nombre="Original")
+
+        response = client.post(
+            f"/recetas/{receta.id}/editar",
+            data={
+                "nombre": "Editada",
+                "descripcion": "",
+                "categoria_id": "",
+                "tiempo_preparacion_min": "",
+                "porciones": "",
+                "dificultad": "fácil",
+                "ingredientes": "",
+                "pasos": "",
+            },
+            follow_redirects=False,
+        )
+
+        assert response.status_code == 303
+        assert response.headers["location"].startswith(f"/recetas/{receta.id}?msg=")
+
+    def test_editar_receta_nombre_vacio_no_actualiza(self, client, connection):
+        receta = _crear_receta(connection, nombre="Original")
+
+        response = client.post(
+            f"/recetas/{receta.id}/editar",
+            data={
+                "nombre": "   ",
+                "descripcion": "",
+                "categoria_id": "",
+                "tiempo_preparacion_min": "",
+                "porciones": "",
+                "dificultad": "fácil",
+                "ingredientes": "",
+                "pasos": "",
+            },
+            follow_redirects=True,
+        )
+
+        assert response.status_code == 200
+        assert "no puede estar vacío" in response.text
+        assert RecetaRepository(connection).obtener_por_id(receta.id).nombre == "Original"
+
+    def test_editar_receta_dificultad_invalida_no_actualiza(self, client, connection):
+        receta = _crear_receta(connection, nombre="Original", dificultad="fácil")
+
+        response = client.post(
+            f"/recetas/{receta.id}/editar",
+            data={
+                "nombre": "Original",
+                "descripcion": "",
+                "categoria_id": "",
+                "tiempo_preparacion_min": "",
+                "porciones": "",
+                "dificultad": "extrema",
+                "ingredientes": "",
+                "pasos": "",
+            },
+            follow_redirects=True,
+        )
+
+        assert response.status_code == 200
+        assert "no válida" in response.text.lower()
+        assert RecetaRepository(connection).obtener_por_id(receta.id).dificultad == "fácil"
+
     def test_editar_receta_actualiza_campos(self, client, connection):
         receta = _crear_receta(connection, nombre="Original", dificultad="fácil")
 
@@ -210,6 +418,14 @@ class TestEliminarReceta:
 
         assert response.status_code == 404
 
+    def test_eliminar_receta_redirige_al_listado_con_303(self, client, connection):
+        receta = _crear_receta(connection, nombre="A borrar")
+
+        response = client.post(f"/recetas/{receta.id}/eliminar", follow_redirects=False)
+
+        assert response.status_code == 303
+        assert response.headers["location"].startswith("/recetas?msg=")
+
 
 class TestFavorita:
     def test_toggle_favorita(self, client, connection):
@@ -222,6 +438,28 @@ class TestFavorita:
 
         client.post(f"/recetas/{receta.id}/favorita")
         assert RecetaRepository(connection).obtener_por_id(receta.id).favorita is False
+
+    def test_toggle_favorita_redirige_al_detalle_con_303(self, client, connection):
+        receta = _crear_receta(connection, nombre="Favorita")
+
+        response = client.post(f"/recetas/{receta.id}/favorita", follow_redirects=False)
+
+        assert response.status_code == 303
+        assert response.headers["location"] == f"/recetas/{receta.id}"
+
+    def test_toggle_favorita_inexistente_da_404(self, client):
+        response = client.post("/recetas/999/favorita")
+
+        assert response.status_code == 404
+
+    def test_favorita_muestra_estrella_en_el_listado(self, client, connection):
+        receta = _crear_receta(connection, nombre="Favorita")
+        RecetaRepository(connection).toggle_favorita(receta.id)
+
+        response = client.get("/recetas")
+
+        assert "⭐" in response.text
+        assert "Quitar de favoritas" in response.text
 
 
 class TestCategoriasWeb:
