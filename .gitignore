@@ -1,0 +1,14 @@
+# Entorno y caché de Python/uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Base de datos local (cada quien genera la suya al arrancar la app)
+recetas.db
+
+# Editores / SO
+.vscode/
+.idea/
+.DS_Store
