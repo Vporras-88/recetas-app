@@ -1,0 +1,252 @@
+"""Tests de la interfaz web (FastAPI): controladores y flujo de formularios.
+
+Usan una base de datos SQLite en memoria (fixture `connection`) inyectada
+en la app vía dependency override (fixture `client`, en conftest.py), así
+que no tocan la base de datos real del proyecto.
+"""
+
+from recetas_app.models import (
+    CategoriaRepository,
+    IngredienteReceta,
+    IngredienteRepository,
+    Paso,
+    Receta,
+    RecetaRepository,
+)
+
+
+def _crear_receta(connection, **kwargs) -> Receta:
+    datos = {"nombre": "Receta de prueba", "dificultad": "fácil"}
+    datos.update(kwargs)
+    return RecetaRepository(connection).crear(Receta(**datos))
+
+
+class TestRaiz:
+    def test_raiz_redirige_a_recetas(self, client):
+        response = client.get("/", follow_redirects=False)
+
+        assert response.status_code in (302, 307)
+        assert response.headers["location"] == "/recetas"
+
+
+class TestListadoRecetas:
+    def test_listado_vacio_muestra_mensaje(self, client):
+        response = client.get("/recetas")
+
+        assert response.status_code == 200
+        assert "No hay recetas" in response.text
+
+    def test_listado_muestra_recetas_existentes(self, client, connection):
+        _crear_receta(connection, nombre="Tortilla")
+        _crear_receta(connection, nombre="Sopa")
+
+        response = client.get("/recetas")
+
+        assert "Tortilla" in response.text
+        assert "Sopa" in response.text
+
+    def test_filtrar_por_dificultad(self, client, connection):
+        _crear_receta(connection, nombre="Ensalada", dificultad="fácil")
+        _crear_receta(connection, nombre="Paella", dificultad="difícil")
+
+        response = client.get("/recetas", params={"dificultad": "difícil"})
+
+        assert "Paella" in response.text
+        assert "Ensalada" not in response.text
+
+    def test_filtrar_por_categoria(self, client, connection):
+        categoria = CategoriaRepository(connection).crear("Postres")
+        otra_categoria = CategoriaRepository(connection).crear("Sopas")
+        _crear_receta(connection, nombre="Flan", categoria_id=categoria.id)
+        _crear_receta(connection, nombre="Crema", categoria_id=otra_categoria.id)
+
+        response = client.get("/recetas", params={"categoria_id": str(categoria.id)})
+
+        assert "Flan" in response.text
+        assert "Crema" not in response.text
+
+    def test_buscar_por_nombre(self, client, connection):
+        _crear_receta(connection, nombre="Bizcocho de limón")
+        _crear_receta(connection, nombre="Sopa de pescado")
+
+        response = client.get("/recetas", params={"q": "bizcocho"})
+
+        assert "Bizcocho de limón" in response.text
+        assert "Sopa de pescado" not in response.text
+
+    def test_buscar_por_ingrediente(self, client, connection):
+        repo = RecetaRepository(connection)
+        ingredientes_repo = IngredienteRepository(connection)
+        harina = ingredientes_repo.obtener_o_crear("harina")
+        repo.crear(
+            Receta(
+                nombre="Pan casero",
+                ingredientes=[IngredienteReceta(ingrediente=harina, cantidad=500, unidad="g")],
+            )
+        )
+        repo.crear(Receta(nombre="Ensalada verde"))
+
+        response = client.get("/recetas", params={"ingrediente": "harina"})
+
+        assert "Pan casero" in response.text
+        assert "Ensalada verde" not in response.text
+
+
+class TestDetalleReceta:
+    def test_detalle_muestra_ingredientes_y_pasos(self, client, connection):
+        ingredientes_repo = IngredienteRepository(connection)
+        huevo = ingredientes_repo.obtener_o_crear("huevo")
+        receta = RecetaRepository(connection).crear(
+            Receta(
+                nombre="Tortilla",
+                ingredientes=[IngredienteReceta(ingrediente=huevo, cantidad=3, unidad="unidad")],
+                pasos=[Paso(numero_orden=1, descripcion="Batir los huevos")],
+            )
+        )
+
+        response = client.get(f"/recetas/{receta.id}")
+
+        assert response.status_code == 200
+        assert "Tortilla" in response.text
+        assert "huevo" in response.text
+        assert "Batir los huevos" in response.text
+
+    def test_detalle_receta_inexistente_da_404(self, client):
+        response = client.get("/recetas/999")
+
+        assert response.status_code == 404
+
+
+class TestCrearReceta:
+    def test_formulario_nueva_carga_ok(self, client):
+        response = client.get("/recetas/nueva")
+
+        assert response.status_code == 200
+        assert "Nueva receta" in response.text
+
+    def test_crear_receta_completa(self, client, connection):
+        response = client.post(
+            "/recetas/nueva",
+            data={
+                "nombre": "Tortilla de patatas",
+                "descripcion": "Clásico español",
+                "categoria_id": "",
+                "tiempo_preparacion_min": "30",
+                "porciones": "4",
+                "dificultad": "media",
+                "ingredientes": "patata; 4; unidad\nhuevo; 6; unidad\nsal",
+                "pasos": "Pelar y cortar\nFreír\nCuajar en sartén",
+            },
+            follow_redirects=True,
+        )
+
+        assert response.status_code == 200
+        assert "Tortilla de patatas" in response.text
+        assert "patata" in response.text
+        assert "Cuajar en sartén" in response.text
+
+        resumen = RecetaRepository(connection).listar()[0]
+        receta = RecetaRepository(connection).obtener_por_id(resumen.id)
+        assert receta.tiempo_preparacion_min == 30
+        assert len(receta.ingredientes) == 3
+        assert len(receta.pasos) == 3
+
+
+class TestEditarReceta:
+    def test_editar_receta_actualiza_campos(self, client, connection):
+        receta = _crear_receta(connection, nombre="Original", dificultad="fácil")
+
+        response = client.post(
+            f"/recetas/{receta.id}/editar",
+            data={
+                "nombre": "Editada",
+                "descripcion": "",
+                "categoria_id": "",
+                "tiempo_preparacion_min": "",
+                "porciones": "",
+                "dificultad": "difícil",
+                "ingredientes": "",
+                "pasos": "",
+            },
+            follow_redirects=True,
+        )
+
+        assert response.status_code == 200
+        assert "Editada" in response.text
+        actualizada = RecetaRepository(connection).obtener_por_id(receta.id)
+        assert actualizada.nombre == "Editada"
+        assert actualizada.dificultad == "difícil"
+
+    def test_editar_receta_inexistente_da_404(self, client):
+        response = client.post(
+            "/recetas/999/editar",
+            data={
+                "nombre": "Nada",
+                "dificultad": "fácil",
+                "descripcion": "",
+                "categoria_id": "",
+                "tiempo_preparacion_min": "",
+                "porciones": "",
+                "ingredientes": "",
+                "pasos": "",
+            },
+        )
+
+        assert response.status_code == 404
+
+
+class TestEliminarReceta:
+    def test_eliminar_receta(self, client, connection):
+        receta = _crear_receta(connection, nombre="A borrar")
+
+        response = client.post(f"/recetas/{receta.id}/eliminar", follow_redirects=True)
+
+        assert response.status_code == 200
+        assert "eliminada" in response.text
+        assert RecetaRepository(connection).obtener_por_id(receta.id) is None
+
+    def test_eliminar_receta_inexistente_da_404(self, client):
+        response = client.post("/recetas/999/eliminar")
+
+        assert response.status_code == 404
+
+
+class TestFavorita:
+    def test_toggle_favorita(self, client, connection):
+        receta = _crear_receta(connection, nombre="Favorita")
+
+        response = client.post(f"/recetas/{receta.id}/favorita", follow_redirects=True)
+
+        assert response.status_code == 200
+        assert RecetaRepository(connection).obtener_por_id(receta.id).favorita is True
+
+        client.post(f"/recetas/{receta.id}/favorita")
+        assert RecetaRepository(connection).obtener_por_id(receta.id).favorita is False
+
+
+class TestCategoriasWeb:
+    def test_listado_categorias_vacio(self, client):
+        response = client.get("/categorias")
+
+        assert response.status_code == 200
+        assert "no hay categor" in response.text.lower()
+
+    def test_crear_categoria(self, client, connection):
+        response = client.post(
+            "/categorias/nueva", data={"nombre": "Postres"}, follow_redirects=True
+        )
+
+        assert response.status_code == 200
+        assert "Postres" in response.text
+        assert CategoriaRepository(connection).existe_nombre("Postres")
+
+    def test_crear_categoria_duplicada_muestra_error(self, client, connection):
+        CategoriaRepository(connection).crear("Postres")
+
+        response = client.post(
+            "/categorias/nueva", data={"nombre": "Postres"}, follow_redirects=True
+        )
+
+        assert response.status_code == 200
+        assert "Ya existe" in response.text
+        assert len(CategoriaRepository(connection).listar()) == 1

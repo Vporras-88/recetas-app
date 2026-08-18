@@ -32,8 +32,13 @@ def create_connection(db_path: Path | str | None = None) -> sqlite3.Connection:
 
 
 def create_in_memory_connection() -> sqlite3.Connection:
-    """Crea una conexión SQLite en memoria (usada en tests)."""
-    connection = sqlite3.connect(":memory:")
+    """Crea una conexión SQLite en memoria (usada en tests).
+
+    `check_same_thread=False` porque los tests de la interfaz web la
+    comparten entre el hilo del test (fixtures) y el hilo en el que
+    `TestClient`/Starlette ejecuta las rutas síncronas.
+    """
+    connection = sqlite3.connect(":memory:", check_same_thread=False)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     _apply_schema(connection)

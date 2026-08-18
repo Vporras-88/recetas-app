@@ -7,6 +7,7 @@ FastAPI en `recetas_app.web.routers`).
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -19,20 +20,22 @@ from recetas_app.web.routers import categorias, recetas
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-app = FastAPI(title="Recetas de Cocina")
 
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-app.include_router(recetas.router)
-app.include_router(categorias.router)
-
-
-@app.on_event("startup")
-def _seed_on_startup() -> None:
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
     connection = create_connection()
     try:
         seed_if_empty(connection)
     finally:
         connection.close()
+    yield
+
+
+app = FastAPI(title="Recetas de Cocina", lifespan=_lifespan)
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.include_router(recetas.router)
+app.include_router(categorias.router)
 
 
 @app.get("/")
