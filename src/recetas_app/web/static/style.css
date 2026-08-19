@@ -3,7 +3,8 @@
   --bg: #faf7f2;
   --fg: #2b2118;
   --muted: #7a6f63;
-  --accent: #b5541a;
+  --accent: #5c7a3a;
+  --accent-dark: #40592a;
   --accent-fg: #fff;
   --card-bg: #fff;
   --border: #e7ddd0;
@@ -199,16 +200,43 @@ button, .btn {
   cursor: pointer;
   text-decoration: none;
   display: inline-block;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.2);
+  transform: translateY(0);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+button:hover, .btn:hover,
+button:focus-visible, .btn:focus-visible,
+button:active, .btn:active {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+  transform: translateY(-3px);
+  box-shadow: 0 8px 14px rgba(0, 0, 0, 0.3);
 }
 
 button.secondary, .btn.secondary {
   background: transparent;
   color: var(--accent);
+  box-shadow: none;
+}
+
+button.secondary:hover, .btn.secondary:hover,
+button.secondary:focus-visible, .btn.secondary:focus-visible,
+button.secondary:active, .btn.secondary:active {
+  background: var(--accent);
+  color: var(--accent-fg);
 }
 
 button.danger, .btn.danger {
   background: #b3261e;
   border-color: #b3261e;
+}
+
+button.danger:hover, .btn.danger:hover,
+button.danger:focus-visible, .btn.danger:focus-visible,
+button.danger:active, .btn.danger:active {
+  background: #7e1b16;
+  border-color: #7e1b16;
 }
 
 .acciones { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; }
