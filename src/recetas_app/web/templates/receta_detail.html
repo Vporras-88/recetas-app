@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ receta.nombre }}{% endblock %}
+{% block content %}
+  <p><a href="/recetas">&larr; Volver al listado</a></p>
+
+  <div class="card">
+    <h2>
+      {% if receta.favorita %}<span class="star">⭐</span>{% endif %}
+      {{ receta.nombre }}
+    </h2>
+    {% if receta.foto %}
+      <img class="foto-receta" src="/static/uploads/{{ receta.foto }}" alt="Foto de {{ receta.nombre }}">
+    {% endif %}
+    <table>
+      <tr><th>Categoría</th><td>{{ nombre_categoria or "sin categoría" }}</td></tr>
+      <tr><th>Tiempo de preparación</th><td>{{ receta.tiempo_preparacion_min or "-" }} min</td></tr>
+      <tr><th>Porciones</th><td>{{ receta.porciones or "-" }}</td></tr>
+      <tr><th>Dificultad</th><td>{{ receta.dificultad or "-" }}</td></tr>
+      <tr><th>Tipo de comida</th><td>{{ receta.tipo_comida | capitalize if receta.tipo_comida else "-" }}</td></tr>
+    </table>
+
+    {% if receta.descripcion %}<p>{{ receta.descripcion }}</p>{% endif %}
+
+    <h3>Ingredientes</h3>
+    {% if receta.ingredientes %}
+      <ul>
+        {% for item in receta.ingredientes %}
+          <li>
+            {% if item.cantidad %}{{ item.cantidad }}{% endif %}
+            {% if item.unidad %}{{ item.unidad }}{% endif %}
+            {{ item.ingrediente.nombre }}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="hint">Sin ingredientes registrados.</p>
+    {% endif %}
+
+    <h3>Preparación</h3>
+    {% if receta.pasos %}
+      <ol>
+        {% for paso in receta.pasos %}
+          <li>{{ paso.descripcion }}</li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="hint">Sin pasos registrados.</p>
+    {% endif %}
+
+    <div class="acciones">
+      <a class="btn secondary" href="/recetas/{{ receta.id }}/editar">Editar</a>
+      <form method="post" action="/recetas/{{ receta.id }}/favorita">
+        <button type="submit" class="secondary">{{ "Quitar de favoritas" if receta.favorita else "Marcar favorita" }}</button>
+      </form>
+      <form method="post" action="/recetas/{{ receta.id }}/eliminar"
+            onsubmit="return confirm('¿Seguro que quieres eliminar esta receta?');">
+        <button type="submit" class="danger">Eliminar</button>
+      </form>
+    </div>
+  </div>
+{% endblock %}

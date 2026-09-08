@@ -1,0 +1,20 @@
+# Entorno y caché de Python/uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Base de datos local (cada quien genera la suya al arrancar la app)
+recetas.db
+
+# Fotos de recetas subidas por cada quien (no se versionan)
+src/recetas_app/web/static/uploads/*
+!src/recetas_app/web/static/uploads/.gitkeep
+# ...excepto las fotos de portada de las recetas de ejemplo (seed.py) y sus créditos
+!src/recetas_app/web/static/uploads/seed-*
+
+# Editores / SO
+.vscode/
+.idea/
+.DS_Store

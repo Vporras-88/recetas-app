@@ -1,0 +1,28 @@
+[project]
+name = "recetas-app"
+version = "0.1.0"
+description = "Add your description here"
+authors = [
+    { name = "Vporras-88", email = "vporras-88@hotmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.141.1",
+    "jinja2>=3.1.6",
+    "python-multipart>=0.0.32",
+    "uvicorn[standard]>=0.52.3",
+]
+
+[project.scripts]
+recetas-app = "recetas_app:main"
+recetas-app-web = "recetas_app.web.app:run"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.12.0",
+    "pytest>=9.1.1",
+]

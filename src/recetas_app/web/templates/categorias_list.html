@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Categorías{% endblock %}
+{% block content %}
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <h2>Categorías</h2>
+    <a class="btn" href="/categorias/nueva">+ Nueva categoría</a>
+  </div>
+
+  {% if not categorias %}
+    <p class="hint">Todavía no hay categorías registradas.</p>
+  {% endif %}
+
+  {% for categoria in categorias %}
+    <div class="card">{{ categoria.nombre }}</div>
+  {% endfor %}
+{% endblock %}
