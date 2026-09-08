@@ -1,7 +1,27 @@
 """Tests del parseo/formateo de ingredientes en el formulario web (web/forms.py)."""
 
+import io
+
+import pytest
+
 from recetas_app.models import Ingrediente, IngredienteReceta
-from recetas_app.web.forms import formatear_ingredientes, parse_ingredientes_texto
+from recetas_app.web.forms import (
+    MAX_FOTO_BYTES,
+    FotoInvalidaError,
+    formatear_ingredientes,
+    guardar_foto,
+    parse_ingredientes_texto,
+)
+
+
+class _ArchivoFake:
+    """Doble de prueba de `fastapi.UploadFile`: guardar_foto solo usa
+    `.filename` y `.file.read(...)`, así que no hace falta un UploadFile real.
+    """
+
+    def __init__(self, filename: str, contenido: bytes):
+        self.filename = filename
+        self.file = io.BytesIO(contenido)
 
 
 class TestParseIngredientesTexto:
@@ -97,3 +117,55 @@ class TestFormatearIngredientes:
         parseado = parse_ingredientes_texto(texto)
 
         assert parseado == [("harina", 250.0, "g"), ("sal", None, None)]
+
+
+class TestGuardarFoto:
+    @pytest.fixture(autouse=True)
+    def _uploads_dir_temporal(self, tmp_path, monkeypatch):
+        """Redirige UPLOADS_DIR a un directorio temporal en cada test, para no
+        escribir en la carpeta real `static/uploads` del proyecto."""
+        monkeypatch.setattr("recetas_app.web.forms.UPLOADS_DIR", tmp_path)
+        self.uploads_dir = tmp_path
+
+    def test_sin_archivo_devuelve_none(self):
+        assert guardar_foto(None) is None
+
+    def test_archivo_sin_nombre_se_trata_como_ausente(self):
+        assert guardar_foto(_ArchivoFake("", b"")) is None
+
+    def test_guarda_una_imagen_jpeg_valida(self):
+        contenido = b"\xff\xd8\xff" + b"contenido jpeg de prueba"
+
+        nombre = guardar_foto(_ArchivoFake("foto.jpg", contenido))
+
+        assert nombre is not None
+        assert nombre.endswith(".jpg")
+        assert (self.uploads_dir / nombre).read_bytes() == contenido
+
+    def test_guarda_una_imagen_png_valida(self):
+        contenido = b"\x89PNG\r\n\x1a\n" + b"contenido png de prueba"
+
+        nombre = guardar_foto(_ArchivoFake("foto.png", contenido))
+
+        assert (self.uploads_dir / nombre).read_bytes() == contenido
+
+    def test_rechaza_contenido_que_no_es_una_imagen(self):
+        with pytest.raises(FotoInvalidaError):
+            guardar_foto(_ArchivoFake("foto.jpg", b"esto no es una imagen"))
+
+        assert list(self.uploads_dir.iterdir()) == []
+
+    def test_rechaza_archivo_que_supera_el_tamano_maximo(self):
+        contenido = b"\xff\xd8\xff" + b"0" * MAX_FOTO_BYTES
+
+        with pytest.raises(FotoInvalidaError):
+            guardar_foto(_ArchivoFake("foto.jpg", contenido))
+
+        assert list(self.uploads_dir.iterdir()) == []
+
+    def test_acepta_archivo_justo_en_el_limite_de_tamano(self):
+        contenido = b"\xff\xd8\xff" + b"0" * (MAX_FOTO_BYTES - 3)
+
+        nombre = guardar_foto(_ArchivoFake("foto.jpg", contenido))
+
+        assert (self.uploads_dir / nombre).read_bytes() == contenido

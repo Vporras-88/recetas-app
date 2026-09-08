@@ -5,6 +5,8 @@ en la app vía dependency override (fixture `client`, en conftest.py), así
 que no tocan la base de datos real del proyecto.
 """
 
+import pytest
+
 from recetas_app.models import (
     CategoriaRepository,
     IngredienteReceta,
@@ -533,3 +535,101 @@ class TestCategoriasWeb:
 
         assert response.status_code == 200
         assert "Postres" in response.text
+
+
+class TestFotoReceta:
+    """Sube fotos reales a través del cliente HTTP; redirige UPLOADS_DIR a un
+    directorio temporal para no escribir en `static/uploads` del proyecto.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _uploads_dir_temporal(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("recetas_app.web.forms.UPLOADS_DIR", tmp_path)
+        self.uploads_dir = tmp_path
+
+    def _datos_receta(self, **overrides):
+        datos = {
+            "nombre": "Con foto",
+            "descripcion": "",
+            "categoria_id": "",
+            "tiempo_preparacion_min": "",
+            "porciones": "",
+            "dificultad": "fácil",
+            "ingredientes": "",
+            "pasos": "",
+        }
+        datos.update(overrides)
+        return datos
+
+    def test_crear_receta_con_foto_valida_la_guarda_en_disco(self, client, connection):
+        contenido = b"\xff\xd8\xff" + b"contenido jpeg de prueba"
+
+        response = client.post(
+            "/recetas/nueva",
+            data=self._datos_receta(),
+            files={"foto": ("foto.jpg", contenido, "image/jpeg")},
+            follow_redirects=True,
+        )
+
+        assert response.status_code == 200
+        receta = RecetaRepository(connection).obtener_por_id(
+            RecetaRepository(connection).listar()[0].id
+        )
+        assert receta.foto is not None
+        assert (self.uploads_dir / receta.foto).read_bytes() == contenido
+
+    def test_crear_receta_con_foto_invalida_muestra_error_y_no_crea(self, client, connection):
+        response = client.post(
+            "/recetas/nueva",
+            data=self._datos_receta(nombre="Con foto mala"),
+            files={"foto": ("foto.jpg", b"esto no es una imagen", "image/jpeg")},
+            follow_redirects=True,
+        )
+
+        assert response.status_code == 200
+        assert "no es una imagen válida" in response.text
+        assert RecetaRepository(connection).listar() == []
+        assert list(self.uploads_dir.iterdir()) == []
+
+    def test_editar_con_foto_nueva_borra_la_foto_anterior_del_disco(self, client, connection):
+        contenido_viejo = b"\xff\xd8\xff" + b"foto vieja"
+        contenido_nuevo = b"\xff\xd8\xff" + b"foto nueva"
+
+        creada = client.post(
+            "/recetas/nueva",
+            data=self._datos_receta(),
+            files={"foto": ("vieja.jpg", contenido_viejo, "image/jpeg")},
+            follow_redirects=False,
+        )
+        receta_id = int(creada.headers["location"].split("/")[2].split("?")[0])
+        foto_vieja = RecetaRepository(connection).obtener_por_id(receta_id).foto
+        assert (self.uploads_dir / foto_vieja).exists()
+
+        client.post(
+            f"/recetas/{receta_id}/editar",
+            data=self._datos_receta(),
+            files={"foto": ("nueva.jpg", contenido_nuevo, "image/jpeg")},
+        )
+
+        actualizada = RecetaRepository(connection).obtener_por_id(receta_id)
+        assert actualizada.foto != foto_vieja
+        assert not (self.uploads_dir / foto_vieja).exists()
+        assert (self.uploads_dir / actualizada.foto).read_bytes() == contenido_nuevo
+
+    def test_editar_sin_subir_foto_nueva_mantiene_la_existente(self, client, connection):
+        contenido = b"\xff\xd8\xff" + b"foto original"
+
+        creada = client.post(
+            "/recetas/nueva",
+            data=self._datos_receta(),
+            files={"foto": ("foto.jpg", contenido, "image/jpeg")},
+            follow_redirects=False,
+        )
+        receta_id = int(creada.headers["location"].split("/")[2].split("?")[0])
+        foto_original = RecetaRepository(connection).obtener_por_id(receta_id).foto
+
+        client.post(f"/recetas/{receta_id}/editar", data=self._datos_receta(nombre="Editada"))
+
+        actualizada = RecetaRepository(connection).obtener_por_id(receta_id)
+        assert actualizada.foto == foto_original
+        assert (self.uploads_dir / foto_original).exists()

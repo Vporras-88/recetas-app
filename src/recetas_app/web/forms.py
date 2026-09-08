@@ -16,6 +16,28 @@ from recetas_app.models import IngredienteReceta, Paso
 
 UPLOADS_DIR = Path(__file__).resolve().parent / "static" / "uploads"
 EXTENSIONES_FOTO_PERMITIDAS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
+MAX_FOTO_BYTES = 8 * 1024 * 1024  # 8 MB
+
+# Cabeceras (magic bytes) de los formatos de imagen soportados: comprobar el
+# contenido real, no solo la extensión del nombre de archivo, evita que un
+# archivo arbitrario renombrado a .jpg/.png se guarde y sirva como si fuera
+# una foto válida.
+_FIRMAS_IMAGEN = (
+    b"\xff\xd8\xff",  # JPEG
+    b"\x89PNG\r\n\x1a\n",  # PNG
+    b"GIF87a",  # GIF
+    b"GIF89a",  # GIF
+)
+
+
+class FotoInvalidaError(ValueError):
+    """La foto subida supera el tamaño máximo permitido o no es una imagen válida."""
+
+
+def _es_contenido_imagen_valido(cabecera: bytes) -> bool:
+    if any(cabecera.startswith(firma) for firma in _FIRMAS_IMAGEN):
+        return True
+    return cabecera[:4] == b"RIFF" and cabecera[8:12] == b"WEBP"  # WEBP
 
 
 def parse_ingredientes_texto(texto: str) -> list[tuple[str, float | None, str | None]]:
@@ -77,15 +99,28 @@ def guardar_foto(archivo: UploadFile | None) -> str | None:
     para que la ruta pueda seguir siendo una función `def` normal: así se
     ejecuta en el mismo hilo que la conexión SQLite de `get_db` (ver
     `database/connection.py`), que no admite usarse desde otro hilo.
+
+    Lanza `FotoInvalidaError` si el archivo supera `MAX_FOTO_BYTES` o si su
+    contenido no corresponde a ninguno de los formatos de imagen soportados
+    (la extensión del nombre de archivo, por sí sola, no es de fiar).
     """
     if archivo is None or not archivo.filename:
         return None
     extension = Path(archivo.filename).suffix.lower()
     if extension not in EXTENSIONES_FOTO_PERMITIDAS:
         extension = ".jpg"
+    # Se pide un byte de más que el límite para poder distinguir "el archivo
+    # mide justo MAX_FOTO_BYTES" de "el archivo es más grande", sin necesidad
+    # de leerlo entero.
+    contenido = archivo.file.read(MAX_FOTO_BYTES + 1)
+    if len(contenido) > MAX_FOTO_BYTES:
+        raise FotoInvalidaError(
+            f"La foto supera el tamaño máximo permitido ({MAX_FOTO_BYTES // (1024 * 1024)} MB)."
+        )
+    if not _es_contenido_imagen_valido(contenido):
+        raise FotoInvalidaError("El archivo subido no es una imagen válida.")
     nombre_archivo = f"{uuid.uuid4().hex}{extension}"
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    contenido = archivo.file.read()
     (UPLOADS_DIR / nombre_archivo).write_bytes(contenido)
     return nombre_archivo
 

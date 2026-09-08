@@ -21,6 +21,7 @@ from recetas_app.models import (
 )
 from recetas_app.web.dependencies import get_db
 from recetas_app.web.forms import (
+    FotoInvalidaError,
     construir_pasos,
     eliminar_archivo_foto,
     formatear_ingredientes,
@@ -128,7 +129,10 @@ def crear(
     if error:
         return RedirectResponse(f"/recetas/nueva?error={quote(error)}", status_code=303)
 
-    foto_nombre = guardar_foto(foto)
+    try:
+        foto_nombre = guardar_foto(foto)
+    except FotoInvalidaError as exc:
+        return RedirectResponse(f"/recetas/nueva?error={quote(str(exc))}", status_code=303)
 
     receta = _receta_desde_formulario(
         connection,
@@ -197,8 +201,7 @@ def editar(
     connection=Depends(get_db),
 ):
     repo = RecetaRepository(connection)
-    receta_existente = repo.obtener_por_id(receta_id)
-    if receta_existente is None:
+    if repo.obtener_por_id(receta_id) is None:
         raise HTTPException(status_code=404, detail="Receta no encontrada")
 
     error = _validar_datos_receta(nombre, dificultad, tipo_comida)
@@ -207,12 +210,18 @@ def editar(
             f"/recetas/{receta_id}/editar?error={quote(error)}", status_code=303
         )
 
-    foto_nombre = guardar_foto(foto)
-    if foto_nombre is None:
-        # No se subió una foto nueva: mantener la actual, salvo que se pidiera quitarla.
-        foto_nombre = None if eliminar_foto else receta_existente.foto
-    if receta_existente.foto and receta_existente.foto != foto_nombre:
-        eliminar_archivo_foto(receta_existente.foto)
+    try:
+        foto_subida = guardar_foto(foto)
+    except FotoInvalidaError as exc:
+        return RedirectResponse(
+            f"/recetas/{receta_id}/editar?error={quote(str(exc))}", status_code=303
+        )
+
+    foto_nombre, foto_a_borrar = _resolver_foto_edicion(
+        connection, receta_id, foto_subida, bool(eliminar_foto)
+    )
+    if foto_a_borrar:
+        eliminar_archivo_foto(foto_a_borrar)
 
     receta = _receta_desde_formulario(
         connection,
@@ -256,6 +265,40 @@ def toggle_favorita(receta_id: int, connection=Depends(get_db)):
         raise HTTPException(status_code=404, detail="Receta no encontrada")
     repo.toggle_favorita(receta_id)
     return RedirectResponse(f"/recetas/{receta_id}", status_code=303)
+
+
+def _resolver_foto_edicion(
+    connection, receta_id: int, foto_nueva: str | None, eliminar_foto: bool
+) -> tuple[str | None, str | None]:
+    """Decide de forma atómica el valor final de `foto` y cuál borrar del disco.
+
+    Se ejecuta dentro de una transacción `BEGIN IMMEDIATE`: SQLite solo admite
+    un escritor a la vez, así que esto bloquea a otras ediciones concurrentes
+    de la misma receta hasta que la transacción termina. Sin esto, dos
+    ediciones simultáneas de la misma receta podrían basar su decisión de
+    qué borrar en un `foto` "antiguo" ya obsoleto (leído antes de que la
+    otra edición terminara), y acabar borrando del disco el archivo que la
+    otra acababa de escribir.
+
+    Devuelve (foto_final, foto_a_borrar_del_disco).
+    """
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        fila = connection.execute(
+            "SELECT foto FROM receta WHERE id = ?", (receta_id,)
+        ).fetchone()
+        foto_actual = fila["foto"] if fila else None
+        foto_final = foto_nueva
+        if foto_final is None:
+            # No se subió una foto nueva: mantener la actual, salvo que se pidiera quitarla.
+            foto_final = None if eliminar_foto else foto_actual
+        connection.execute("UPDATE receta SET foto = ? WHERE id = ?", (foto_final, receta_id))
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    foto_a_borrar = foto_actual if foto_actual and foto_actual != foto_final else None
+    return foto_final, foto_a_borrar
 
 
 def _validar_datos_receta(nombre: str, dificultad: str, tipo_comida: str = "") -> str | None:
